@@ -1,0 +1,52 @@
+"""Validate environment variables without printing their values."""
+import argparse
+import json
+import os
+import re
+import sys
+from pathlib import Path
+
+NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+
+
+def read_names(path):
+    names = []
+    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+        line = line.strip()
+        if not line or line.startswith("#"):
+            continue
+        name = line.split("=", 1)[0].strip()
+        if not NAME.fullmatch(name):
+            raise ValueError(f"{path}:{number}: invalid variable name")
+        if name not in names:
+            names.append(name)
+    return names
+
+
+def check(names, environ, allow_empty=False):
+    return [name for name in names if name not in environ or (not allow_empty and not environ[name])]
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("contract", help="File containing variable names, one per line")
+    parser.add_argument("--allow-empty", action="store_true", help="Accept variables with empty values")
+    parser.add_argument("--json", action="store_true", help="Output a machine-readable report")
+    args = parser.parse_args(argv)
+    try:
+        names = read_names(args.contract)
+    except (OSError, UnicodeError, ValueError) as exc:
+        print(f"envcontract: {exc}", file=sys.stderr)
+        return 2
+    missing = check(names, os.environ, args.allow_empty)
+    if args.json:
+        print(json.dumps({"ok": not missing, "checked": len(names), "missing": missing}))
+    elif missing:
+        print("Missing or empty: " + ", ".join(missing))
+    else:
+        print(f"All {len(names)} required variables are present.")
+    return int(bool(missing))
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

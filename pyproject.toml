@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "envcontract-cli"
+version = "0.1.0"
+description = "Check environment variables against a simple contract without exposing secrets"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+
+[project.scripts]
+envcontract = "envcontract:main"
+
+[tool.setuptools]
+py-modules = ["envcontract"]

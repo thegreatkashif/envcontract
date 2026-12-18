@@ -1,0 +1,52 @@
+import contextlib
+import io
+import json
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+import envcontract
+
+
+class ContractTests(unittest.TestCase):
+    def setUp(self):
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.path = Path(self.directory.name) / 'contract'
+
+    def test_parse_and_deduplicate(self):
+        self.path.write_text('# notes\nFOO=example\nBAR\nFOO\n', encoding='utf-8')
+        self.assertEqual(envcontract.read_names(self.path), ['FOO', 'BAR'])
+
+    def test_invalid_name_reports_line_without_contents(self):
+        self.path.write_text('GOOD\nBAD NAME=secret\n', encoding='utf-8')
+        with self.assertRaisesRegex(ValueError, ':2: invalid variable name') as error:
+            envcontract.read_names(self.path)
+        self.assertNotIn('secret', str(error.exception))
+
+    def test_empty_values(self):
+        self.assertEqual(envcontract.check(['A', 'B'], {'A': ''}), ['A', 'B'])
+        self.assertEqual(envcontract.check(['A', 'B'], {'A': ''}, True), ['B'])
+
+    def test_json_and_secret_redaction(self):
+        self.path.write_text('API_KEY\nMISSING\n', encoding='utf-8')
+        output = io.StringIO()
+        with patch.dict(os.environ, {'API_KEY': 'private-value'}, clear=True), contextlib.redirect_stdout(output):
+            self.assertEqual(envcontract.main([str(self.path), '--json']), 1)
+        self.assertEqual(json.loads(output.getvalue()), {'ok': False, 'checked': 2, 'missing': ['MISSING']})
+        self.assertNotIn('private-value', output.getvalue())
+
+    def test_missing_file(self):
+        with contextlib.redirect_stderr(io.StringIO()):
+            self.assertEqual(envcontract.main([str(self.path)]), 2)
+
+    def test_success(self):
+        self.path.write_text('KEY\n', encoding='utf-8')
+        with patch.dict(os.environ, {'KEY': 'value'}, clear=True), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(envcontract.main([str(self.path)]), 0)
+
+
+if __name__ == '__main__':
+    unittest.main()
