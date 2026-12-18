@@ -46,6 +46,19 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(json.loads(output.getvalue()), {'ok': False, 'checked': 2, 'missing': ['MISSING']})
         self.assertNotIn('private-value', output.getvalue())
 
+    def test_optional_names(self):
+        self.path.write_text("REQUIRED\nOPTIONAL\n", encoding="utf-8")
+        output = io.StringIO()
+        with patch.dict(os.environ, {"REQUIRED": "yes"}, clear=True), contextlib.redirect_stdout(output):
+            self.assertEqual(envcontract.main([str(self.path), "--optional", "OPTIONAL", "--json"]), 0)
+        self.assertEqual(json.loads(output.getvalue()), {"ok": True, "checked": 1, "missing": []})
+
+    def test_unknown_optional_fails(self):
+        self.path.write_text("REQUIRED\n", encoding="utf-8")
+        with contextlib.redirect_stderr(io.StringIO()) as error:
+            self.assertEqual(envcontract.main([str(self.path), "--optional", "TYPO"]), 2)
+        self.assertIn("TYPO", error.getvalue())
+
     def test_missing_file(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(envcontract.main([str(self.path)]), 2)

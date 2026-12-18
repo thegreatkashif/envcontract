@@ -35,19 +35,27 @@ def main(argv=None):
     parser.add_argument("contract", help="Contract file, or - to read standard input")
     parser.add_argument("--allow-empty", action="store_true", help="Accept variables with empty values")
     parser.add_argument("--json", action="store_true", help="Output a machine-readable report")
+    parser.add_argument("--optional", action="append", default=[], metavar="NAME",
+                        help="Allow a listed variable to be absent or empty; repeatable")
     args = parser.parse_args(argv)
     try:
         names = read_names(args.contract)
     except (OSError, UnicodeError, ValueError) as exc:
         print(f"envcontract: {exc}", file=sys.stderr)
         return 2
-    missing = check(names, os.environ, args.allow_empty)
+    invalid_optional = sorted(set(args.optional) - set(names))
+    if invalid_optional:
+        print("envcontract: optional names not in contract: " + ", ".join(invalid_optional), file=sys.stderr)
+        return 2
+    optional = set(args.optional)
+    required = [name for name in names if name not in optional]
+    missing = check(required, os.environ, args.allow_empty)
     if args.json:
-        print(json.dumps({"ok": not missing, "checked": len(names), "missing": missing}))
+        print(json.dumps({"ok": not missing, "checked": len(required), "missing": missing}))
     elif missing:
         print("Missing or empty: " + ", ".join(missing))
     else:
-        print(f"All {len(names)} required variables are present.")
+        print(f"All {len(required)} required variables are present.")
     return int(bool(missing))
 
 
