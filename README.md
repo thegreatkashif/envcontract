@@ -1,0 +1,31 @@
+# envcontract
+
+Check that the environment variables your application needs are present before it starts. envcontract reports variable names and never prints their values. It uses only Python's standard library at runtime.
+
+## Quick start
+
+Create a contract called `env.required`:
+
+```text
+# One name per line
+DATABASE_URL
+API_KEY
+```
+
+Run it from this checkout with Python 3.9 or newer:
+
+```sh
+python envcontract.py env.required
+```
+
+Or install the package from a checkout with `python -m pip install .`, then run `envcontract env.required`.
+
+Values in a `.env.example`-style file are ignored. The tool checks the **current process environment** and does not load `.env` files. Empty values are considered missing unless `--allow-empty` is supplied. Use `--json` for CI integration.
+
+Exit codes are 0 when all variables are present, 1 when any are missing or empty, and 2 when the contract cannot be read or contains an invalid name. Reports include variable names, so avoid putting secrets in names or contract file paths.
+
+Run tests with `python -m unittest discover -s tests`.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
