@@ -20,7 +20,9 @@ python envcontract.py env.required
 
 Or install the package from a checkout with `python -m pip install .`, then run `envcontract env.required`.
 
-Values in a `.env.example`-style file are ignored. The tool checks the **current process environment** and does not load `.env` files. Empty values are considered missing unless `--allow-empty` is supplied. Use `--json` for CI integration.
+You can also check an existing `.env.example` file, including lines prefixed with `export`. Values in the file are ignored. Pass `-` as the contract to read from standard input. The tool checks the **current process environment** and does not load `.env` files. Empty values are considered missing unless `--allow-empty` is supplied. Use `--json` for CI integration.
+
+For example, run `envcontract .env.example --json` in a deployment job to fail early when a required setting is missing.
 
 Exit codes are 0 when all variables are present, 1 when any are missing or empty, and 2 when the contract cannot be read or contains an invalid name. Reports include variable names, so avoid putting secrets in names or contract file paths.
 

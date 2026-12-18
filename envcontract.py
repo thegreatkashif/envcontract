@@ -11,10 +11,13 @@ NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 def read_names(path):
     names = []
-    for number, line in enumerate(Path(path).read_text(encoding="utf-8").splitlines(), 1):
+    text = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8-sig")
+    for number, line in enumerate(text.splitlines(), 1):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
+        if line.startswith("export "):
+            line = line[7:].lstrip()
         name = line.split("=", 1)[0].strip()
         if not NAME.fullmatch(name):
             raise ValueError(f"{path}:{number}: invalid variable name")
@@ -29,7 +32,7 @@ def check(names, environ, allow_empty=False):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("contract", help="File containing variable names, one per line")
+    parser.add_argument("contract", help="Contract file, or - to read standard input")
     parser.add_argument("--allow-empty", action="store_true", help="Accept variables with empty values")
     parser.add_argument("--json", action="store_true", help="Output a machine-readable report")
     args = parser.parse_args(argv)

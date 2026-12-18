@@ -20,6 +20,14 @@ class ContractTests(unittest.TestCase):
         self.path.write_text('# notes\nFOO=example\nBAR\nFOO\n', encoding='utf-8')
         self.assertEqual(envcontract.read_names(self.path), ['FOO', 'BAR'])
 
+    def test_export_and_bom(self):
+        self.path.write_text("\ufeffexport API_KEY=example\n", encoding="utf-8")
+        self.assertEqual(envcontract.read_names(self.path), ["API_KEY"])
+
+    def test_standard_input(self):
+        with patch("sys.stdin", io.StringIO("export FOO=placeholder\n")):
+            self.assertEqual(envcontract.read_names("-"), ["FOO"])
+
     def test_invalid_name_reports_line_without_contents(self):
         self.path.write_text('GOOD\nBAD NAME=secret\n', encoding='utf-8')
         with self.assertRaisesRegex(ValueError, ':2: invalid variable name') as error:
