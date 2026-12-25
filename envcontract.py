@@ -43,6 +43,10 @@ def main(argv=None):
     except (OSError, UnicodeError, ValueError) as exc:
         print(f"envcontract: {exc}", file=sys.stderr)
         return 2
+    for index, name in enumerate(args.optional, 1):
+        if not NAME.fullmatch(name):
+            print(f"envcontract: invalid optional variable name (option {index})", file=sys.stderr)
+            return 2
     invalid_optional = sorted(set(args.optional) - set(names))
     if invalid_optional:
         print("envcontract: optional names not in contract: " + ", ".join(invalid_optional), file=sys.stderr)

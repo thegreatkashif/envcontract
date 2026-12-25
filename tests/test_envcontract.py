@@ -59,6 +59,15 @@ class ContractTests(unittest.TestCase):
             self.assertEqual(envcontract.main([str(self.path), "--optional", "TYPO"]), 2)
         self.assertIn("TYPO", error.getvalue())
 
+    def test_invalid_optional_does_not_echo_value(self):
+        self.path.write_text("REQUIRED\n", encoding="utf-8")
+        for arg in ("REQUIRED=synthetic-secret", "", "BAD NAME"):
+            with self.subTest(arg=arg), contextlib.redirect_stderr(io.StringIO()) as error:
+                self.assertEqual(envcontract.main([str(self.path), "--optional", arg]), 2)
+                self.assertIn("invalid optional variable name", error.getvalue())
+                if arg:
+                    self.assertNotIn(arg, error.getvalue())
+
     def test_missing_file(self):
         with contextlib.redirect_stderr(io.StringIO()):
             self.assertEqual(envcontract.main([str(self.path)]), 2)
