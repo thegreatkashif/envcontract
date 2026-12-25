@@ -11,12 +11,12 @@ NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 def read_names(path):
     names = []
-    text = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8-sig")
+    text = sys.stdin.read().removeprefix("\ufeff") if path == "-" else Path(path).read_text(encoding="utf-8-sig")
     for number, line in enumerate(text.splitlines(), 1):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
-        if line.startswith("export "):
+        if line.startswith(("export ", "export\t")):
             line = line[7:].lstrip()
         name = line.split("=", 1)[0].strip()
         if not NAME.fullmatch(name):
@@ -43,6 +43,10 @@ def main(argv=None):
     except (OSError, UnicodeError, ValueError) as exc:
         print(f"envcontract: {exc}", file=sys.stderr)
         return 2
+    for index, name in enumerate(args.optional, 1):
+        if not NAME.fullmatch(name):
+            print(f"envcontract: invalid optional variable name (option {index})", file=sys.stderr)
+            return 2
     invalid_optional = sorted(set(args.optional) - set(names))
     if invalid_optional:
         print("envcontract: optional names not in contract: " + ", ".join(invalid_optional), file=sys.stderr)
