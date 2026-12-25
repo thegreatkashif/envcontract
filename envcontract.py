@@ -11,12 +11,12 @@ NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 def read_names(path):
     names = []
-    text = sys.stdin.read() if path == "-" else Path(path).read_text(encoding="utf-8-sig")
+    text = sys.stdin.read().removeprefix("\ufeff") if path == "-" else Path(path).read_text(encoding="utf-8-sig")
     for number, line in enumerate(text.splitlines(), 1):
         line = line.strip()
         if not line or line.startswith("#"):
             continue
-        if line.startswith("export "):
+        if line.startswith(("export ", "export\t")):
             line = line[7:].lstrip()
         name = line.split("=", 1)[0].strip()
         if not NAME.fullmatch(name):

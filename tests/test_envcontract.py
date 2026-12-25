@@ -28,6 +28,14 @@ class ContractTests(unittest.TestCase):
         with patch("sys.stdin", io.StringIO("export FOO=placeholder\n")):
             self.assertEqual(envcontract.read_names("-"), ["FOO"])
 
+    def test_standard_input_bom(self):
+        with patch("sys.stdin", io.StringIO("\ufeffFOO=placeholder\n")):
+            self.assertEqual(envcontract.read_names("-"), ["FOO"])
+
+    def test_export_with_horizontal_whitespace(self):
+        self.path.write_text("export\tFOO=placeholder\nexport \t BAR\n", encoding="utf-8")
+        self.assertEqual(envcontract.read_names(self.path), ["FOO", "BAR"])
+
     def test_invalid_name_reports_line_without_contents(self):
         self.path.write_text('GOOD\nBAD NAME=secret\n', encoding='utf-8')
         with self.assertRaisesRegex(ValueError, ':2: invalid variable name') as error:
