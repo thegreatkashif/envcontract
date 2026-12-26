@@ -12,7 +12,11 @@ NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 def read_names(path):
     names = []
     text = sys.stdin.read().removeprefix("\ufeff") if path == "-" else Path(path).read_text(encoding="utf-8-sig")
-    for number, line in enumerate(text.splitlines(), 1):
+    # Only conventional file line endings separate declarations. Unicode
+    # separators and other control characters may occur inside ignored values;
+    # splitlines() would treat them as records and potentially expose fragments.
+    text = text.replace("\r\n", "\n").replace("\r", "\n")
+    for number, line in enumerate(text.split("\n"), 1):
         line = line.strip()
         if not line or line.startswith("#"):
             continue

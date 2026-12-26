@@ -36,6 +36,20 @@ class ContractTests(unittest.TestCase):
         self.path.write_text("export\tFOO=placeholder\nexport \t BAR\n", encoding="utf-8")
         self.assertEqual(envcontract.read_names(self.path), ["FOO", "BAR"])
 
+    def test_ignored_values_do_not_become_declarations(self):
+        for separator in ("\u2028", "\u2029", "\u0085", "\x0b", "\x0c", "\x1c"):
+            with self.subTest(separator=separator):
+                raw = f"KEY=placeholder{separator}SYNTHETIC_SUFFIX\r\nNEXT\rLAST"
+                self.path.write_bytes(raw.encode("utf-8"))
+                self.assertEqual(envcontract.read_names(self.path), ["KEY", "NEXT", "LAST"])
+                stdout = io.StringIO()
+                with patch("sys.stdin", io.StringIO(raw)), \
+                     patch.dict(os.environ, {"KEY": "yes", "NEXT": "yes", "LAST": "yes"}, clear=True), \
+                     contextlib.redirect_stdout(stdout):
+                    self.assertEqual(envcontract.main(["-", "--json"]), 0)
+                self.assertEqual(json.loads(stdout.getvalue()), {"ok": True, "checked": 3, "missing": []})
+                self.assertNotIn("SYNTHETIC_SUFFIX", stdout.getvalue())
+
     def test_invalid_name_reports_line_without_contents(self):
         self.path.write_text('GOOD\nBAD NAME=secret\n', encoding='utf-8')
         with self.assertRaisesRegex(ValueError, ':2: invalid variable name') as error:
