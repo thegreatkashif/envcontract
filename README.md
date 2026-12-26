@@ -20,7 +20,7 @@ python envcontract.py env.required
 
 Or install the package from a checkout with `python -m pip install .`, then run `envcontract env.required`.
 
-You can also check an existing `.env.example` file, including lines prefixed with `export`. Values in the file are ignored. Pass `-` as the contract to read from standard input. The tool checks the **current process environment** and does not load `.env` files. Empty values are considered missing unless `--allow-empty` is supplied. Use `--json` for CI integration. To allow a listed setting to be absent or empty, pass `--optional NAME` (repeat the option for multiple names). Unknown names are rejected to catch typos.
+You can also check an existing `.env.example` file, including lines prefixed with `export`. Values in the file are ignored. LF, CRLF, and CR separate declarations; other Unicode separators in values are not treated as new lines. Multiline quoted dotenv values are not supported. Pass `-` as the contract to read from standard input. The tool checks the **current process environment** and does not load `.env` files. Empty values are considered missing unless `--allow-empty` is supplied. Use `--json` for CI integration. To allow a listed setting to be absent or empty, pass `--optional NAME` (repeat the option for multiple names). Unknown names are rejected to catch typos.
 
 For example, run `envcontract .env.example --json` in a deployment job to fail early when a required setting is missing.
 
