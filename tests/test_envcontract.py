@@ -50,6 +50,28 @@ class ContractTests(unittest.TestCase):
                 self.assertEqual(json.loads(stdout.getvalue()), {"ok": True, "checked": 3, "missing": []})
                 self.assertNotIn("SYNTHETIC_SUFFIX", stdout.getvalue())
 
+    def test_unterminated_quoted_values_fail_closed(self):
+        for quote in ("'", '"'):
+            raw = f"API_KEY={quote}fictional-value\nSYNTHETIC_PRIVATE_FRAGMENT\n"
+            self.path.write_text(raw, encoding="utf-8")
+            for path in (str(self.path), "-"):
+                for flags in ([], ["--json"]):
+                    with self.subTest(quote=quote, path=path, flags=flags), \
+                         patch("sys.stdin", io.StringIO(raw)), \
+                         patch.dict(os.environ, {"API_KEY": "present"}, clear=True), \
+                         contextlib.redirect_stdout(io.StringIO()) as output, \
+                         contextlib.redirect_stderr(io.StringIO()) as error:
+                        self.assertEqual(envcontract.main([path, *flags]), 2)
+                        self.assertEqual(output.getvalue(), "")
+                        self.assertIn(":1: unterminated quoted value", error.getvalue())
+                        self.assertNotIn("SYNTHETIC_PRIVATE_FRAGMENT", error.getvalue())
+                        self.assertNotIn("fictional-value", error.getvalue())
+
+    def test_single_line_quoted_values_are_ignored(self):
+        raw = r'A="one \" two" # comment' + "\n" + r"B='two \' words'" + "\nC=unquoted\n"
+        self.path.write_text(raw, encoding="utf-8")
+        self.assertEqual(envcontract.read_names(self.path), ["A", "B", "C"])
+
     def test_invalid_name_reports_line_without_contents(self):
         self.path.write_text('GOOD\nBAD NAME=secret\n', encoding='utf-8')
         with self.assertRaisesRegex(ValueError, ':2: invalid variable name') as error:

@@ -9,6 +9,20 @@ from pathlib import Path
 NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 
 
+def _has_closing_quote(value):
+    """Return whether an opened single-line quote is closed, ignoring escapes."""
+    quote = value[0]
+    escaped = False
+    for char in value[1:]:
+        if escaped:
+            escaped = False
+        elif char == "\\":
+            escaped = True
+        elif char == quote:
+            return True
+    return False
+
+
 def read_names(path):
     names = []
     text = sys.stdin.read().removeprefix("\ufeff") if path == "-" else Path(path).read_text(encoding="utf-8-sig")
@@ -22,9 +36,15 @@ def read_names(path):
             continue
         if line.startswith(("export ", "export\t")):
             line = line[7:].lstrip()
-        name = line.split("=", 1)[0].strip()
+        declaration, separator, value = line.partition("=")
+        name = declaration.strip()
         if not NAME.fullmatch(name):
             raise ValueError(f"{path}:{number}: invalid variable name")
+        value = value.lstrip()
+        # Reject unsupported multiline values before their continuation can be
+        # interpreted as a variable name and printed in a missing-name report.
+        if separator and value.startswith(("'", '"')) and not _has_closing_quote(value):
+            raise ValueError(f"{path}:{number}: unterminated quoted value")
         if name not in names:
             names.append(name)
     return names
