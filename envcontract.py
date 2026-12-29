@@ -23,9 +23,23 @@ def _has_closing_quote(value):
     return False
 
 
+def _read_contract(path):
+    if path != "-":
+        return Path(path).read_text(encoding="utf-8-sig")
+    # Read CLI stdin as bytes to match files regardless of locale, encoding
+    # overrides or surrogateescape. Text-only streams (e.g. StringIO) still
+    # must contain valid Unicode scalar values.
+    source = getattr(sys.stdin, "buffer", None)
+    if source is not None:
+        return source.read().decode("utf-8-sig", errors="strict")
+    text = sys.stdin.read()
+    text.encode("utf-8", errors="strict")
+    return text.removeprefix("\ufeff")
+
+
 def read_names(path):
     names = []
-    text = sys.stdin.read().removeprefix("\ufeff") if path == "-" else Path(path).read_text(encoding="utf-8-sig")
+    text = _read_contract(path)
     # Only conventional file line endings separate declarations. Unicode
     # separators and other control characters may occur inside ignored values;
     # splitlines() would treat them as records and potentially expose fragments.
@@ -64,7 +78,10 @@ def main(argv=None):
     args = parser.parse_args(argv)
     try:
         names = read_names(args.contract)
-    except (OSError, UnicodeError, ValueError) as exc:
+    except UnicodeError:
+        print("envcontract: contract must be valid UTF-8", file=sys.stderr)
+        return 2
+    except (OSError, ValueError) as exc:
         print(f"envcontract: {exc}", file=sys.stderr)
         return 2
     for index, name in enumerate(args.optional, 1):
