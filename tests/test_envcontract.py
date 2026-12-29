@@ -2,6 +2,8 @@ import contextlib
 import io
 import json
 import os
+import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -31,6 +33,47 @@ class ContractTests(unittest.TestCase):
     def test_standard_input_bom(self):
         with patch("sys.stdin", io.StringIO("\ufeffFOO=placeholder\n")):
             self.assertEqual(envcontract.read_names("-"), ["FOO"])
+
+    def test_cli_requires_utf8_from_file_and_stdin(self):
+        script = Path(envcontract.__file__).resolve()
+        raw = b"KEY=fictional-value\xff\n"
+        self.path.write_bytes(raw)
+        for encoding in ("utf-8:surrogateescape", "latin-1"):
+            for contract in ("-", str(self.path)):
+                with self.subTest(encoding=encoding, contract=contract):
+                    env = dict(os.environ, KEY="present", PYTHONIOENCODING=encoding)
+                    result = subprocess.run(
+                        [sys.executable, str(script), contract, "--json"],
+                        input=raw if contract == "-" else b"", env=env,
+                        capture_output=True, check=False,
+                    )
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, b"")
+                    self.assertIn(b"contract must be valid UTF-8", result.stderr)
+                    self.assertNotIn(b"fictional-value", result.stderr)
+                    self.assertNotIn(b"0xff", result.stderr)
+
+    def test_cli_stdin_utf8_bom_ignores_locale(self):
+        script = Path(envcontract.__file__).resolve()
+        raw = "\ufeffKEY=café\n".encode("utf-8")
+        env = dict(os.environ, KEY="present", PYTHONIOENCODING="latin-1")
+        result = subprocess.run(
+            [sys.executable, str(script), "-", "--json"], input=raw,
+            env=env, capture_output=True, check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout), {"ok": True, "checked": 1, "missing": []})
+
+    def test_text_only_stdin_rejects_surrogate(self):
+        output = io.StringIO()
+        error = io.StringIO()
+        with patch("sys.stdin", io.StringIO("KEY=fictional-value\udcff\n")), \
+             contextlib.redirect_stdout(output), contextlib.redirect_stderr(error):
+            self.assertEqual(envcontract.main(["-"]), 2)
+        self.assertEqual(output.getvalue(), "")
+        self.assertIn("contract must be valid UTF-8", error.getvalue())
+        self.assertNotIn("fictional-value", error.getvalue())
+        self.assertNotIn("dcff", error.getvalue())
 
     def test_export_with_horizontal_whitespace(self):
         self.path.write_text("export\tFOO=placeholder\nexport \t BAR\n", encoding="utf-8")
