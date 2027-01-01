@@ -39,6 +39,7 @@ def _read_contract(path):
 
 def read_names(path):
     names = []
+    seen = set()
     text = _read_contract(path)
     # Only conventional file line endings separate declarations. Unicode
     # separators and other control characters may occur inside ignored values;
@@ -59,7 +60,8 @@ def read_names(path):
         # interpreted as a variable name and printed in a missing-name report.
         if separator and value.startswith(("'", '"')) and not _has_closing_quote(value):
             raise ValueError(f"{path}:{number}: unterminated quoted value")
-        if name not in names:
+        if name not in seen:
+            seen.add(name)
             names.append(name)
     return names
 

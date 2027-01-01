@@ -22,6 +22,11 @@ class ContractTests(unittest.TestCase):
         self.path.write_text('# notes\nFOO=example\nBAR\nFOO\n', encoding='utf-8')
         self.assertEqual(envcontract.read_names(self.path), ['FOO', 'BAR'])
 
+    def test_large_contract_keeps_first_seen_order(self):
+        names = [f"KEY_{index}" for index in range(10000)]
+        self.path.write_text("\n".join(names + list(reversed(names))), encoding="utf-8")
+        self.assertEqual(envcontract.read_names(self.path), names)
+
     def test_export_and_bom(self):
         self.path.write_text("\ufeffexport API_KEY=example\n", encoding="utf-8")
         self.assertEqual(envcontract.read_names(self.path), ["API_KEY"])
