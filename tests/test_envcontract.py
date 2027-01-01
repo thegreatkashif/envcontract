@@ -5,6 +5,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import tracemalloc
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -26,6 +27,35 @@ class ContractTests(unittest.TestCase):
         names = [f"KEY_{index}" for index in range(10000)]
         self.path.write_text("\n".join(names + list(reversed(names))), encoding="utf-8")
         self.assertEqual(envcontract.read_names(self.path), names)
+
+    def test_stream_large_ignored_values(self):
+        # The same name repeated with long values should not allocate the
+        # entire contract. Generate the fixture before measuring allocations.
+        with self.path.open("w", encoding="utf-8") as output:
+            for _ in range(4096):
+                output.write("KEY=" + "x" * 4096 + "\n")
+        tracemalloc.start()
+        try:
+            self.assertEqual(envcontract.read_names(self.path), ["KEY"])
+            _, peak = tracemalloc.get_traced_memory()
+        finally:
+            tracemalloc.stop()
+        self.assertLess(peak, 2 * 1024 * 1024)
+
+    def test_binary_stdin_stream_remains_open(self):
+        raw = io.BytesIO(b"\xef\xbb\xbfKEY=ignored\rNEXT\r\nLAST\n")
+        stream = io.TextIOWrapper(raw, encoding="latin-1")
+        try:
+            with patch("sys.stdin", stream):
+                self.assertEqual(envcontract.read_names("-"), ["KEY", "NEXT", "LAST"])
+            self.assertFalse(raw.closed)
+        finally:
+            stream.close()
+
+    def test_text_only_stdin_mixed_line_endings_and_line_numbers(self):
+        with patch("sys.stdin", io.StringIO("ONE\rTWO\r\nTHREE\nBAD NAME=secret")):
+            with self.assertRaisesRegex(ValueError, ":4: invalid variable name"):
+                envcontract.read_names("-")
 
     def test_export_and_bom(self):
         self.path.write_text("\ufeffexport API_KEY=example\n", encoding="utf-8")
