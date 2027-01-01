@@ -1,5 +1,7 @@
 """Validate environment variables without printing their values."""
 import argparse
+import contextlib
+import io
 import json
 import os
 import re
@@ -23,46 +25,58 @@ def _has_closing_quote(value):
     return False
 
 
-def _read_contract(path):
+def _text_lines(source):
+    """Normalize conventional line endings on a text-only input stream."""
+    for index, line in enumerate(source):
+        line.encode("utf-8", errors="strict")
+        if index == 0:
+            line = line.removeprefix("\ufeff")
+        # StringIO and other text-only streams may not translate bare CR.
+        yield from line.replace("\r\n", "\n").replace("\r", "\n").removesuffix("\n").split("\n")
+
+
+@contextlib.contextmanager
+def _contract_lines(path):
     if path != "-":
-        return Path(path).read_text(encoding="utf-8-sig")
-    # Read CLI stdin as bytes to match files regardless of locale, encoding
-    # overrides or surrogateescape. Text-only streams (e.g. StringIO) still
-    # must contain valid Unicode scalar values.
+        with Path(path).open(encoding="utf-8-sig", newline=None) as source:
+            yield source
+        return
+    # Decode CLI stdin as strict UTF-8 irrespective of the process locale.
+    # Detach instead of closing the caller's underlying input stream.
     source = getattr(sys.stdin, "buffer", None)
     if source is not None:
-        return source.read().decode("utf-8-sig", errors="strict")
-    text = sys.stdin.read()
-    text.encode("utf-8", errors="strict")
-    return text.removeprefix("\ufeff")
+        stream = io.TextIOWrapper(source, encoding="utf-8-sig", errors="strict", newline=None)
+        try:
+            yield stream
+        finally:
+            stream.detach()
+    else:
+        yield _text_lines(sys.stdin)
 
 
 def read_names(path):
     names = []
     seen = set()
-    text = _read_contract(path)
-    # Only conventional file line endings separate declarations. Unicode
-    # separators and other control characters may occur inside ignored values;
-    # splitlines() would treat them as records and potentially expose fragments.
-    text = text.replace("\r\n", "\n").replace("\r", "\n")
-    for number, line in enumerate(text.split("\n"), 1):
-        line = line.strip()
-        if not line or line.startswith("#"):
-            continue
-        if line.startswith(("export ", "export\t")):
-            line = line[7:].lstrip()
-        declaration, separator, value = line.partition("=")
-        name = declaration.strip()
-        if not NAME.fullmatch(name):
-            raise ValueError(f"{path}:{number}: invalid variable name")
-        value = value.lstrip()
-        # Reject unsupported multiline values before their continuation can be
-        # interpreted as a variable name and printed in a missing-name report.
-        if separator and value.startswith(("'", '"')) and not _has_closing_quote(value):
-            raise ValueError(f"{path}:{number}: unterminated quoted value")
-        if name not in seen:
-            seen.add(name)
-            names.append(name)
+    # Stream conventional LF, CRLF and CR lines without retaining ignored values.
+    with _contract_lines(path) as lines:
+        for number, line in enumerate(lines, 1):
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue
+            if line.startswith(("export ", "export\t")):
+                line = line[7:].lstrip()
+            declaration, separator, value = line.partition("=")
+            name = declaration.strip()
+            if not NAME.fullmatch(name):
+                raise ValueError(f"{path}:{number}: invalid variable name")
+            value = value.lstrip()
+            # Reject unsupported multiline values before their continuation can be
+            # interpreted as a variable name and printed in a missing-name report.
+            if separator and value.startswith(("'", '"')) and not _has_closing_quote(value):
+                raise ValueError(f"{path}:{number}: unterminated quoted value")
+            if name not in seen:
+                seen.add(name)
+                names.append(name)
     return names
 
 
