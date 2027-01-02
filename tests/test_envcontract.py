@@ -145,6 +145,35 @@ class ContractTests(unittest.TestCase):
                         self.assertNotIn("SYNTHETIC_PRIVATE_FRAGMENT", error.getvalue())
                         self.assertNotIn("fictional-value", error.getvalue())
 
+    def test_trailing_content_after_quoted_value_fails_closed(self):
+        script = Path(envcontract.__file__).resolve()
+        for raw in (
+            b'KEY="closed""unfinished\nSYNTHETIC_PRIVATE_FRAGMENT\n',
+            b"KEY='closed' 'unfinished\nSYNTHETIC_PRIVATE_FRAGMENT\n",
+            b'KEY="closed"unexpected\nSYNTHETIC_PRIVATE_FRAGMENT\n',
+        ):
+            self.path.write_bytes(raw)
+            for contract in ("-", str(self.path)):
+                with self.subTest(raw=raw, contract=contract):
+                    result = subprocess.run(
+                        [sys.executable, str(script), contract, "--json"],
+                        input=raw if contract == "-" else b"",
+                        capture_output=True, check=False,
+                    )
+                    self.assertEqual(result.returncode, 2)
+                    self.assertEqual(result.stdout, b"")
+                    self.assertIn(b":1: unexpected content after quoted value", result.stderr)
+                    self.assertNotIn(b"SYNTHETIC_PRIVATE_FRAGMENT", result.stderr)
+                    self.assertNotIn(b"unfinished", result.stderr)
+                    self.assertNotIn(b"unexpected\n", result.stderr)
+
+    def test_quoted_value_allows_whitespace_and_comments_after_closing_quote(self):
+        raw = 'KEY="closed"#comment with unmatched quote "' + "\n"
+        raw += "NEXT='closed'  # note='not a value" + "\n"
+        raw += 'LAST="closed"   ' + "\n"
+        self.path.write_text(raw, encoding="utf-8")
+        self.assertEqual(envcontract.read_names(self.path), ["KEY", "NEXT", "LAST"])
+
     def test_single_line_quoted_values_are_ignored(self):
         raw = r'A="one \" two" # comment' + "\n" + r"B='two \' words'" + "\nC=unquoted\n"
         self.path.write_text(raw, encoding="utf-8")

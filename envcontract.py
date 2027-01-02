@@ -12,18 +12,18 @@ NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 INLINE_COMMENT = re.compile(r"[ \t]#")
 
 
-def _has_closing_quote(value):
-    """Return whether an opened single-line quote is closed, ignoring escapes."""
+def _closing_quote_index(value):
+    """Return the closing quote index, or None if missing, ignoring escapes."""
     quote = value[0]
     escaped = False
-    for char in value[1:]:
+    for index, char in enumerate(value[1:], 1):
         if escaped:
             escaped = False
         elif char == "\\":
             escaped = True
         elif char == quote:
-            return True
-    return False
+            return index
+    return None
 
 
 def _text_lines(source):
@@ -79,8 +79,16 @@ def read_names(path):
             value = value.lstrip()
             # Reject unsupported multiline values before their continuation can be
             # interpreted as a variable name and printed in a missing-name report.
-            if separator and value.startswith(("'", '"')) and not _has_closing_quote(value):
-                raise ValueError(f"{path}:{number}: unterminated quoted value")
+            if separator and value.startswith(("'", '"')):
+                closing = _closing_quote_index(value)
+                if closing is None:
+                    raise ValueError(f"{path}:{number}: unterminated quoted value")
+                # A quoted dotenv value is followed only by whitespace or a
+                # comment. Reject concatenated/shell-style quoted fragments
+                # before a subsequent multiline fragment can leak as a name.
+                suffix = value[closing + 1:].lstrip()
+                if suffix and not suffix.startswith("#"):
+                    raise ValueError(f"{path}:{number}: unexpected content after quoted value")
             if name not in seen:
                 seen.add(name)
                 names.append(name)
