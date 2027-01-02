@@ -9,6 +9,7 @@ import sys
 from pathlib import Path
 
 NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+INLINE_COMMENT = re.compile(r"[ \t]#")
 
 
 def _has_closing_quote(value):
@@ -66,6 +67,12 @@ def read_names(path):
             if line.startswith(("export ", "export\t")):
                 line = line[7:].lstrip()
             declaration, separator, value = line.partition("=")
+            # A whitespace-delimited comment on a bare name can contain
+            # arbitrary text (including "="). Ignore it before checking values.
+            comment = INLINE_COMMENT.search(declaration)
+            if comment:
+                declaration = declaration[:comment.start()]
+                separator = value = ""
             name = declaration.strip()
             if not NAME.fullmatch(name):
                 raise ValueError(f"{path}:{number}: invalid variable name")
