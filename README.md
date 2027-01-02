@@ -8,7 +8,7 @@ Create a contract called `env.required`:
 
 ```text
 # One name per line
-DATABASE_URL
+DATABASE_URL # database connection setting
 API_KEY
 ```
 
@@ -20,7 +20,7 @@ python envcontract.py env.required
 
 Or install the package from a checkout with `python -m pip install .`, then run `envcontract env.required`.
 
-You can also check an existing `.env.example` file, including lines prefixed with `export`. Values in the file are ignored. Contracts are read line by line, so repeated large values do not require holding the entire file in memory. LF, CRLF, and CR separate declarations; other Unicode separators in values are not treated as new lines. Multiline quoted dotenv values are not supported; an unterminated quoted value is rejected with exit code 2 before continuation lines are processed. Pass `-` as the contract to read from standard input. Both sources must be valid UTF-8 (an initial UTF-8 BOM is accepted); invalid encoding exits with code 2 without displaying offending bytes. The tool checks the **current process environment** and does not load `.env` files. Empty values are considered missing unless `--allow-empty` is supplied. Use `--json` for CI integration. To allow a listed setting to be absent or empty, pass `--optional NAME` (repeat the option for multiple names). Unknown names are rejected to catch typos.
+You can also check an existing `.env.example` file, including lines prefixed with `export`. Bare variable names may include inline comments introduced by a space or tab followed by `#`. Values and comments in the file are ignored. Contracts are read line by line, so repeated large values do not require holding the entire file in memory. LF, CRLF, and CR separate declarations; other Unicode separators in values are not treated as new lines. Multiline quoted dotenv values are not supported; an unterminated quoted value is rejected with exit code 2 before continuation lines are processed. Pass `-` as the contract to read from standard input. Both sources must be valid UTF-8 (an initial UTF-8 BOM is accepted); invalid encoding exits with code 2 without displaying offending bytes. The tool checks the **current process environment** and does not load `.env` files. Empty values are considered missing unless `--allow-empty` is supplied. Use `--json` for CI integration. To allow a listed setting to be absent or empty, pass `--optional NAME` (repeat the option for multiple names). Unknown names are rejected to catch typos.
 
 For example, run `envcontract .env.example --json` in a deployment job to fail early when a required setting is missing.
 

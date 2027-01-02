@@ -150,6 +150,39 @@ class ContractTests(unittest.TestCase):
         self.path.write_text(raw, encoding="utf-8")
         self.assertEqual(envcontract.read_names(self.path), ["A", "B", "C"])
 
+    def test_bare_names_with_inline_comments(self):
+        raw = ("ONE # notes\nexport TWO\t# documentation\n"
+               "THREE # note about OTHER=example\n"
+               'FOUR # comment with a quote ="not a value\n'
+               "ONE # duplicate\nNEXT=ignored # value comment\n")
+        self.path.write_text(raw, encoding="utf-8")
+        self.assertEqual(envcontract.read_names(self.path), ["ONE", "TWO", "THREE", "FOUR", "NEXT"])
+        with patch("sys.stdin", io.StringIO(raw)):
+            self.assertEqual(envcontract.read_names("-"), ["ONE", "TWO", "THREE", "FOUR", "NEXT"])
+
+    def test_cli_bare_comments_do_not_enter_reports(self):
+        script = Path(envcontract.__file__).resolve()
+        raw = b"REQUIRED # private-notes = synthetic-secret\nMISSING # owner=fictional\n"
+        self.path.write_bytes(raw)
+        env = dict(os.environ, REQUIRED="present")
+        env.pop("MISSING", None)
+        for contract in ("-", str(self.path)):
+            with self.subTest(contract=contract):
+                result = subprocess.run(
+                    [sys.executable, str(script), contract, "--json"],
+                    input=raw if contract == "-" else b"", env=env,
+                    capture_output=True, check=False,
+                )
+                self.assertEqual(result.returncode, 1, result.stderr)
+                self.assertEqual(json.loads(result.stdout), {"ok": False, "checked": 2, "missing": ["MISSING"]})
+                self.assertEqual(result.stderr, b"")
+
+    def test_inline_comment_does_not_hide_invalid_name_or_value(self):
+        for raw in ("BAD NAME # comment", "KEY#comment", 'KEY="unterminated # comment'):
+            with self.subTest(raw=raw), patch("sys.stdin", io.StringIO(raw)):
+                with self.assertRaises(ValueError):
+                    envcontract.read_names("-")
+
     def test_invalid_name_reports_line_without_contents(self):
         self.path.write_text('GOOD\nBAD NAME=secret\n', encoding='utf-8')
         with self.assertRaisesRegex(ValueError, ':2: invalid variable name') as error:
